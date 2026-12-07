@@ -50,6 +50,7 @@ public class OutboundUrlValidatorTest {
         assertRejected("https://[fe80::1]/");
         assertRejected("https://[::ffff:127.0.0.1]/");
         assertRejected("https://[64:ff9b::a9fe:a9fe]/");
+        assertRejected("https://[64:ff9b:1::5db8:d70e]/");
         assertRejected("https://[2002:a00:1::]/");
     }
 

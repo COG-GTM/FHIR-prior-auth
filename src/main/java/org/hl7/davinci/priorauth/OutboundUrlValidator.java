@@ -113,9 +113,13 @@ public final class OutboundUrlValidator {
                 zeroPrefix &= b[i] == 0;
             if (zeroPrefix && ((b[10] == 0 && b[11] == 0) || ((b[10] & 0xff) == 0xff && (b[11] & 0xff) == 0xff)))
                 return isPublicIpv4(Arrays.copyOfRange(b, 12, 16));
-            // NAT64 64:ff9b::/96
-            if (first == 0x00 && (b[1] & 0xff) == 0x64 && (b[2] & 0xff) == 0xff && (b[3] & 0xff) == 0x9b)
+            // NAT64 well-known 64:ff9b::/96; other 64:ff9b: prefixes (e.g. local-use 64:ff9b:1::/48) are rejected
+            if (first == 0x00 && (b[1] & 0xff) == 0x64 && (b[2] & 0xff) == 0xff && (b[3] & 0xff) == 0x9b) {
+                for (int i = 4; i < 12; i++)
+                    if (b[i] != 0)
+                        return false;
                 return isPublicIpv4(Arrays.copyOfRange(b, 12, 16));
+            }
             // 6to4 2002::/16
             if (first == 0x20 && (b[1] & 0xff) == 0x02)
                 return isPublicIpv4(Arrays.copyOfRange(b, 2, 6));
