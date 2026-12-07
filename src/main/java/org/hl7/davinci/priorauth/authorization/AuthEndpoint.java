@@ -315,10 +315,14 @@ public class AuthEndpoint {
             String jwksUrl = App.getDB().readString(Table.CLIENT, Collections.singletonMap("id", clientId),
                     "jwks_url");
             if (jwksUrl == null) throw new InvalidAttributeValueException();
-            OkHttpClient client = new OkHttpClient.Builder().followSslRedirects(false).build();
-            okhttp3.Response response = client.newCall(new Request.Builder().get().url(jwksUrl).build()).execute();
-            if (response.isSuccessful()) jwks = response.body().string();
-            else throw new InvalidAttributeValueException();
+            OkHttpClient client = new OkHttpClient();
+            try (okhttp3.Response response = client.newCall(new Request.Builder().get().url(jwksUrl).build())
+                    .execute()) {
+                boolean downgraded = jwksUrl.toLowerCase().startsWith("https://")
+                        && !response.request().url().isHttps();
+                if (response.isSuccessful() && !downgraded) jwks = response.body().string();
+                else throw new InvalidAttributeValueException();
+            }
         }
 
         // Convert to JSONObject
