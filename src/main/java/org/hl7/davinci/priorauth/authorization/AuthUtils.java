@@ -162,6 +162,23 @@ public class AuthUtils {
         return bypassAuthEnv != null && bypassAuthEnv.equalsIgnoreCase("true");
     }
 
+    /**
+     * @param clientId the id of the client
+     * @return true if the client's registered organization has any identifier
+     */
+    public static boolean isOrganizationBound(String clientId) {
+        if (clientId == null) return false;
+        String organizationJson = App.getDB().readString(Table.CLIENT, Collections.singletonMap("id", clientId), "organization");
+        if (organizationJson == null) return false;
+        try {
+            return !((Organization) App.getFhirContext().newJsonParser().parseResource(organizationJson))
+                    .getIdentifier().isEmpty();
+        } catch (Exception e) {
+            logger.log(Level.SEVERE, "AuthUtils::isOrganizationBound:Unable to parse client organization", e);
+            return true;
+        }
+    }
+
     private static boolean organizationHasIdentifier(String organizationJson, String organizationIdentifier) {
         if (organizationJson == null || organizationIdentifier == null || organizationIdentifier.isEmpty()) return false;
 

@@ -315,12 +315,13 @@ public class AuthEndpoint {
             String jwksUrl = App.getDB().readString(Table.CLIENT, Collections.singletonMap("id", clientId),
                     "jwks_url");
             if (jwksUrl == null) throw new InvalidAttributeValueException();
-            OkHttpClient client = new OkHttpClient();
+            // Organization-bound clients register an https jwks_url; keep every redirect hop on https
+            OkHttpClient client = AuthUtils.isOrganizationBound(clientId)
+                    ? new OkHttpClient.Builder().followSslRedirects(false).build()
+                    : new OkHttpClient();
             try (okhttp3.Response response = client.newCall(new Request.Builder().get().url(jwksUrl).build())
                     .execute()) {
-                boolean downgraded = jwksUrl.toLowerCase().startsWith("https://")
-                        && !response.request().url().isHttps();
-                if (response.isSuccessful() && !downgraded) jwks = response.body().string();
+                if (response.isSuccessful()) jwks = response.body().string();
                 else throw new InvalidAttributeValueException();
             }
         }
