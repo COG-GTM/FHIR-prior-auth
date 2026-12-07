@@ -1,5 +1,7 @@
 package org.hl7.davinci.priorauth.authorization;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,6 +29,7 @@ public class AuthUtils {
     public static final int TOKEN_LIFE_MIN = 5;
     private static final String ADMIN_TOKEN = "Y3YWq2l08kvFqy50fQJY";
     private static final String ADMIN_CLIENT_ID = "Admin";
+    public static final String ORGANIZATION_ADMIN_TOKEN = "ORGANIZATION_ADMIN_TOKEN";
     private static final String BYPASS_AUTH = "BYPASS_AUTH";
 
     /**
@@ -152,6 +155,26 @@ public class AuthUtils {
 
         String organizationJson = App.getDB().readString(Table.CLIENT, Collections.singletonMap("id", clientId), "organization");
         return organizationHasIdentifier(organizationJson, organizationIdentifier);
+    }
+
+    /**
+     * Determine whether the request is authenticated as the operator allowed to
+     * bind organization identifiers to clients. The operator token is read from
+     * the ORGANIZATION_ADMIN_TOKEN environment variable (or system property);
+     * when it is unset no request is an organization admin.
+     *
+     * @param request HttpServletRequest
+     * @return true if the bearer token matches the configured operator token
+     */
+    public static boolean isOrganizationAdmin(HttpServletRequest request) {
+        String expected = System.getenv(ORGANIZATION_ADMIN_TOKEN);
+        if (expected == null || expected.isEmpty()) expected = System.getProperty(ORGANIZATION_ADMIN_TOKEN);
+        if (expected == null || expected.isEmpty()) return false;
+
+        String accessToken = getAccessToken(request);
+        if (accessToken == null) return false;
+        return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
+                accessToken.getBytes(StandardCharsets.UTF_8));
     }
 
     private static boolean isBypassAuth() {

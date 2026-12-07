@@ -84,7 +84,11 @@ public class AuthEndpoint {
             String contact = (String) jsonObject.get("organization_contact");
             List<Identifier> identifiers = parseOrganizationIdentifiers(jsonObject.get("organization_identifier"));
 
-            if ((jwks != null || jwksUrl != null) && name != null && contact != null && identifiers != null) {
+            if ((jwks != null || jwksUrl != null) && name != null && contact != null && identifiers != null
+                    && !identifiers.isEmpty() && !AuthUtils.isOrganizationAdmin(request)) {
+                status = HttpStatus.FORBIDDEN;
+                formattedData = "{ error: \"organization_identifier can only be set by an operator using the organization admin token\" }";
+            } else if ((jwks != null || jwksUrl != null) && name != null && contact != null && identifiers != null) {
                 status = HttpStatus.OK;
 
                 Organization organization = new Organization();

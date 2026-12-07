@@ -169,6 +169,62 @@ public class SubscriptionEndpointTest {
         return requestBuilder;
     }
 
+    private static final String REGISTRATION = "{\"jwks_url\": \"https://93.184.215.14/jwks\", "
+            + "\"organization_name\": \"Registration Test\", \"organization_contact\": \"test@example.org\", "
+            + "\"organization_identifier\": \"" + CLIENT_ORG + "\"}";
+
+    private MockHttpServletRequestBuilder postRegistration(String body, String token) {
+        MockHttpServletRequestBuilder requestBuilder = MockMvcRequestBuilders.post("/auth/register").content(body)
+                .header("Content-Type", "application/json");
+        if (token != null)
+            requestBuilder.header("Authorization", "Bearer " + token);
+        return requestBuilder;
+    }
+
+    @Test
+    public void registrationWithOrganizationIdentifierRequiresOperatorToken() throws Exception {
+        MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(wac).build();
+        mockMvc.perform(postRegistration(REGISTRATION, null)).andExpect(forbidden);
+        mockMvc.perform(postRegistration(REGISTRATION, CLIENT_TOKEN)).andExpect(forbidden);
+
+        System.setProperty(AuthUtils.ORGANIZATION_ADMIN_TOKEN, "test-organization-admin");
+        try {
+            mockMvc.perform(postRegistration(REGISTRATION, "wrong-admin-token")).andExpect(forbidden);
+            MvcResult mvcresult = mockMvc.perform(postRegistration(REGISTRATION, "test-organization-admin"))
+                    .andExpect(ok).andReturn();
+            java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("client_id: \"([^\"]+)\"")
+                    .matcher(mvcresult.getResponse().getContentAsString());
+            Assert.assertTrue(matcher.find());
+            String clientId = matcher.group(1);
+            try {
+                String organizationJson = App.getDB().readString(Table.CLIENT,
+                        java.util.Collections.singletonMap("id", clientId), "organization");
+                Organization organization = (Organization) App.getFhirContext().newJsonParser()
+                        .parseResource(organizationJson);
+                Assert.assertEquals(1, organization.getIdentifier().size());
+                Identifier identifier = organization.getIdentifier().get(0);
+                Assert.assertEquals(CLIENT_ORG, identifier.getSystem() + "|" + identifier.getValue());
+                Assert.assertTrue(AuthUtils.isRegisteredClientAuthorizedForOrganization(clientId, CLIENT_ORG));
+            } finally {
+                App.getDB().delete(Table.CLIENT, clientId);
+            }
+        } finally {
+            System.clearProperty(AuthUtils.ORGANIZATION_ADMIN_TOKEN);
+        }
+    }
+
+    @Test
+    public void registrationWithoutOrganizationIdentifierIsOpen() throws Exception {
+        MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(wac).build();
+        String body = "{\"jwks_url\": \"https://93.184.215.14/jwks\", \"organization_name\": \"Open Test\", "
+                + "\"organization_contact\": \"test@example.org\"}";
+        MvcResult mvcresult = mockMvc.perform(postRegistration(body, null)).andExpect(ok).andReturn();
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("client_id: \"([^\"]+)\"")
+                .matcher(mvcresult.getResponse().getContentAsString());
+        Assert.assertTrue(matcher.find());
+        App.getDB().delete(Table.CLIENT, matcher.group(1));
+    }
+
     private void assertOperationOutcome(MvcResult mvcresult) throws Exception {
         String responseBody = mvcresult.getResponse().getContentAsString();
         OperationOutcome outcome = (OperationOutcome) App.getFhirContext().newJsonParser().parseResource(responseBody);
