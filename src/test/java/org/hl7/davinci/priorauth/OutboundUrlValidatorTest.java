@@ -30,6 +30,7 @@ public class OutboundUrlValidatorTest {
         assertRejected("file:///etc/passwd");
         assertRejected("gopher://93.184.215.14/");
         assertRejected("https://93.184.215.14:70000/hook");
+        assertRejected("https://93.184.215.14:0/hook");
         assertRejected("https:///nohost");
         assertRejected("https://user:pass@93.184.215.14/hook");
         assertRejected("not a url");
