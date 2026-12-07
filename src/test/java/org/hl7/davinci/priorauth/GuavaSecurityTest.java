@@ -61,8 +61,8 @@ public class GuavaSecurityTest {
             Set<PosixFilePermission> perms = Files.getPosixFilePermissions(tempFile);
             Assert.assertEquals(EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE), perms);
         } finally {
-            out.reset();
             System.setProperty("java.io.tmpdir", originalTmpDir);
+            out.reset();
             try (Stream<Path> files = Files.list(tmpDir)) {
                 files.forEach(p -> p.toFile().delete());
             }
