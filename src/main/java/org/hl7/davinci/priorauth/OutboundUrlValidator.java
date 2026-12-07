@@ -59,6 +59,8 @@ public final class OutboundUrlValidator {
         String host = uri.getHost();
         if (host == null || host.isEmpty())
             throw new IllegalArgumentException("Endpoint must include a host");
+        if (uri.getPort() > 65535)
+            throw new IllegalArgumentException("Endpoint port is not valid");
         if (host.startsWith("[") && host.endsWith("]"))
             host = host.substring(1, host.length() - 1);
 
