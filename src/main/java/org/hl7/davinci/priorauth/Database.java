@@ -418,7 +418,7 @@ public class Database {
    */
   public boolean update(Table table, Map<String, Object> constraintParams, Map<String, Object> data) {
     logger.info("Database::update(" + table.value() + ", WHERE " + redact(constraintParams) + ", SET"
-        + data.toString() + ")");
+        + redact(data) + ")");
     AuditEventOutcome auditOutcome = AuditEventOutcome.SUCCESS;
     boolean result = false;
     String sql = "UPDATE " + table.value() + " SET " + generateClause(data, SET_CONCAT)
@@ -643,6 +643,8 @@ public class Database {
         string.append("resource, ");
       } else if (entry.getKey().equals("organization")) {
         string.append("organization, ");
+      } else if (entry.getKey().equals("token")) {
+        string.append("[REDACTED], ");
       } else {
         string.append(entry.getValue() != null ? entry.getValue().toString() : "null, ");
       }
