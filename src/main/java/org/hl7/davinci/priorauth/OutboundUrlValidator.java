@@ -83,7 +83,7 @@ public final class OutboundUrlValidator {
     public static OkHttpClient newClient() {
         return new OkHttpClient.Builder().dns(PUBLIC_ONLY_DNS).followRedirects(false).followSslRedirects(false)
                 .connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
-                .writeTimeout(30, TimeUnit.SECONDS).build();
+                .writeTimeout(30, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build();
     }
 
     /**
