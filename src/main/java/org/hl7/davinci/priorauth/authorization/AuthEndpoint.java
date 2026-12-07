@@ -88,6 +88,10 @@ public class AuthEndpoint {
                     && !identifiers.isEmpty() && !AuthUtils.isOrganizationAdmin(request)) {
                 status = HttpStatus.FORBIDDEN;
                 formattedData = "{ error: \"organization_identifier can only be set by an operator using the organization admin token\" }";
+            } else if (identifiers != null && !identifiers.isEmpty() && jwks == null && jwksUrl != null
+                    && !jwksUrl.toLowerCase().startsWith("https://")) {
+                status = HttpStatus.BAD_REQUEST;
+                formattedData = "{ error: \"Clients with organization_identifier must provide jwks or an https jwks_url\" }";
             } else if ((jwks != null || jwksUrl != null) && name != null && contact != null && identifiers != null) {
                 status = HttpStatus.OK;
 

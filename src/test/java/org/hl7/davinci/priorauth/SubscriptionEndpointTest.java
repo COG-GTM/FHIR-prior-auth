@@ -193,6 +193,8 @@ public class SubscriptionEndpointTest {
         System.setProperty(AuthUtils.ORGANIZATION_ADMIN_TOKEN, adminToken);
         try {
             mockMvc.perform(postRegistration(REGISTRATION, "wrong-admin-token")).andExpect(forbidden);
+            mockMvc.perform(postRegistration(REGISTRATION.replace("https://93.184.215.14/jwks", "http://93.184.215.14/jwks"),
+                    adminToken)).andExpect(badRequest);
             MvcResult mvcresult = mockMvc.perform(postRegistration(REGISTRATION, adminToken))
                     .andExpect(ok).andReturn();
             java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("client_id: \"([^\"]+)\"")
