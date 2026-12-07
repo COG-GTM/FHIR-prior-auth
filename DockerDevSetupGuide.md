@@ -211,7 +211,7 @@ The Docker Extension for VsCode has useful functionality to aid in the developme
 
 | Env Variable | Description |
 |---|---|
-| `ORGANIZATION_ADMIN_TOKEN` | Operator bearer token required to register clients with `organization_identifier`. When unset, such registrations are rejected; clients already bound to an organization keep their access until they are re-registered. |
+| `ORGANIZATION_ADMIN_TOKEN` | Operator bearer token required to register clients with `organization_identifier`. When unset, such registrations are rejected; clients already bound to an organization keep their access. Re-registering issues a new client and does not remove an old binding; to revoke one, delete that client from the `Client` table. |
 
 ### fhir-x12 (optional) configs
 
