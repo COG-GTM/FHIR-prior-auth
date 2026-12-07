@@ -2,6 +2,7 @@ package org.hl7.davinci.priorauth;
 
 import java.io.File;
 import java.net.URL;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
@@ -45,8 +46,8 @@ public class GuavaSecurityTest {
 
     @Test
     public void fileBackedOutputStreamTempFileIsOwnerOnly() throws Exception {
+        Assume.assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
         Path tmpDir = Files.createTempDirectory("guava-fbos-test");
-        Assume.assumeTrue(tmpDir.getFileSystem().supportedFileAttributeViews().contains("posix"));
         String originalTmpDir = System.getProperty("java.io.tmpdir");
         System.setProperty("java.io.tmpdir", tmpDir.toString());
         FileBackedOutputStream out = new FileBackedOutputStream(1);
