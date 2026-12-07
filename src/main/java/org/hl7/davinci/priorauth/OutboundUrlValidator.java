@@ -20,6 +20,8 @@ import okhttp3.OkHttpClient;
  */
 public final class OutboundUrlValidator {
 
+    private static final String PUBLIC_HOST_REQUIRED = "Endpoint host must resolve to public addresses only";
+
     /** Resolves hosts and refuses any name that maps to a non-public address. */
     public static final Dns PUBLIC_ONLY_DNS = hostname -> {
         List<InetAddress> addresses = Dns.SYSTEM.lookup(hostname);
@@ -64,11 +66,11 @@ public final class OutboundUrlValidator {
         try {
             addresses = InetAddress.getAllByName(host);
         } catch (UnknownHostException e) {
-            throw new IllegalArgumentException("Endpoint host could not be resolved");
+            throw new IllegalArgumentException(PUBLIC_HOST_REQUIRED);
         }
         for (InetAddress address : addresses) {
             if (!isPublicAddress(address))
-                throw new IllegalArgumentException("Endpoint host must not resolve to a private or internal address");
+                throw new IllegalArgumentException(PUBLIC_HOST_REQUIRED);
         }
     }
 
