@@ -187,10 +187,13 @@ public class SubscriptionEndpointTest {
         mockMvc.perform(postRegistration(REGISTRATION, null)).andExpect(forbidden);
         mockMvc.perform(postRegistration(REGISTRATION, CLIENT_TOKEN)).andExpect(forbidden);
 
-        System.setProperty(AuthUtils.ORGANIZATION_ADMIN_TOKEN, "test-organization-admin");
+        String environmentAdminToken = System.getenv(AuthUtils.ORGANIZATION_ADMIN_TOKEN);
+        String adminToken = environmentAdminToken == null || environmentAdminToken.isEmpty()
+                ? "test-organization-admin" : environmentAdminToken;
+        System.setProperty(AuthUtils.ORGANIZATION_ADMIN_TOKEN, adminToken);
         try {
             mockMvc.perform(postRegistration(REGISTRATION, "wrong-admin-token")).andExpect(forbidden);
-            MvcResult mvcresult = mockMvc.perform(postRegistration(REGISTRATION, "test-organization-admin"))
+            MvcResult mvcresult = mockMvc.perform(postRegistration(REGISTRATION, adminToken))
                     .andExpect(ok).andReturn();
             java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("client_id: \"([^\"]+)\"")
                     .matcher(mvcresult.getResponse().getContentAsString());
