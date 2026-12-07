@@ -37,6 +37,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import org.hl7.davinci.priorauth.Database.Table;
+import org.hl7.davinci.priorauth.authorization.AuthUtils;
 
 import ca.uhn.fhir.validation.ValidationResult;
 
@@ -94,6 +95,7 @@ public class SubscriptionEndpointTest {
         clientMap.put("jwks_url", "https://93.184.215.14/jwks");
         clientMap.put("token", CLIENT_TOKEN);
         clientMap.put("organization", organization);
+        App.getDB().delete(Table.CLIENT, CLIENT_ID);
         App.getDB().write(Table.CLIENT, clientMap);
 
         // Add Claim to the Database so a ClaimResponse can be added
@@ -155,6 +157,7 @@ public class SubscriptionEndpointTest {
         App.getDB().delete(Table.CLAIM);
         App.getDB().delete(Table.CLAIM_RESPONSE);
         App.getDB().delete(Table.SUBSCRIPTION);
+        App.getDB().delete(Table.CLIENT, CLIENT_ID);
     }
 
     private MockHttpServletRequestBuilder postSubscription(String body, String token) {
@@ -198,6 +201,26 @@ public class SubscriptionEndpointTest {
                 .parseResource(mvcresult.getResponse().getContentAsString());
         Assert.assertEquals(SubscriptionStatus.ACTIVE, subscription.getStatus());
         Assert.assertEquals(before + 1, countSubscriptionsFor(CLIENT_ORG));
+    }
+
+    @Test
+    public void subscriptionRecordsCreatingClient() throws Exception {
+        MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(wac).build();
+        MvcResult mvcresult = mockMvc.perform(postSubscription(subscriptionOrg, CLIENT_TOKEN)).andExpect(created)
+                .andReturn();
+        Subscription subscription = (Subscription) App.getFhirContext().newJsonParser()
+                .parseResource(mvcresult.getResponse().getContentAsString());
+        String clientId = App.getDB().readString(Table.SUBSCRIPTION,
+                java.util.Collections.singletonMap("id", FhirUtils.getIdFromResource(subscription)), "clientId");
+        Assert.assertEquals(CLIENT_ID, clientId);
+    }
+
+    @Test
+    public void notificationsRequireARegisteredSubscriber() {
+        Assert.assertTrue(AuthUtils.isRegisteredClientAuthorizedForOrganization(CLIENT_ID, CLIENT_ORG));
+        Assert.assertFalse(AuthUtils.isRegisteredClientAuthorizedForOrganization(CLIENT_ID, OTHER_ORG));
+        Assert.assertFalse(AuthUtils.isRegisteredClientAuthorizedForOrganization(null, CLIENT_ORG));
+        Assert.assertFalse(AuthUtils.isRegisteredClientAuthorizedForOrganization("unknown-client", CLIENT_ORG));
     }
 
     @Test

@@ -291,6 +291,7 @@ public class SubscriptionEndpoint {
         Map<String, Object> dataMap = new HashMap<>();
         dataMap.put("id", id);
         dataMap.put("orgId", orgId);
+        dataMap.put("clientId", AuthUtils.getClientId(request));
         dataMap.put("status", status);
         dataMap.put("resource", subscription);
         dataMap.put(endVarName, end);

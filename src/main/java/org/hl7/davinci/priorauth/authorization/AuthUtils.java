@@ -26,6 +26,7 @@ public class AuthUtils {
 
     public static final int TOKEN_LIFE_MIN = 5;
     private static final String ADMIN_TOKEN = "Y3YWq2l08kvFqy50fQJY";
+    private static final String ADMIN_CLIENT_ID = "Admin";
     private static final String BYPASS_AUTH = "BYPASS_AUTH";
 
     /**
@@ -126,21 +127,46 @@ public class AuthUtils {
      * @return true if the client is registered for the organization
      */
     public static boolean isClientAuthorizedForOrganization(HttpServletRequest request, String organizationIdentifier) {
-        String bypassAuthEnv = System.getenv(BYPASS_AUTH);
-        if (bypassAuthEnv != null && bypassAuthEnv.equalsIgnoreCase("true")) return true;
+        if (isBypassAuth()) return true;
 
         String accessToken = getAccessToken(request);
-        if (accessToken == null || organizationIdentifier == null || organizationIdentifier.isEmpty()) return false;
+        if (accessToken == null) return false;
         if (accessToken.equals(ADMIN_TOKEN)) return true;
 
         String organizationJson = App.getDB().readString(Table.CLIENT, Collections.singletonMap("token", accessToken), "organization");
-        if (organizationJson == null) return false;
+        return organizationHasIdentifier(organizationJson, organizationIdentifier);
+    }
+
+    /**
+     * Determine whether the client that created a subscription may still receive
+     * notifications for the organization with the given identifier.
+     *
+     * @param clientId               id recorded on the subscription (from getClientId)
+     * @param organizationIdentifier identifier in the form system|value
+     * @return true if the client is registered for the organization
+     */
+    public static boolean isRegisteredClientAuthorizedForOrganization(String clientId, String organizationIdentifier) {
+        if (isBypassAuth()) return true;
+        if (clientId == null) return false;
+        if (clientId.equals(ADMIN_CLIENT_ID)) return true;
+
+        String organizationJson = App.getDB().readString(Table.CLIENT, Collections.singletonMap("id", clientId), "organization");
+        return organizationHasIdentifier(organizationJson, organizationIdentifier);
+    }
+
+    private static boolean isBypassAuth() {
+        String bypassAuthEnv = System.getenv(BYPASS_AUTH);
+        return bypassAuthEnv != null && bypassAuthEnv.equalsIgnoreCase("true");
+    }
+
+    private static boolean organizationHasIdentifier(String organizationJson, String organizationIdentifier) {
+        if (organizationJson == null || organizationIdentifier == null || organizationIdentifier.isEmpty()) return false;
 
         Organization organization;
         try {
             organization = (Organization) App.getFhirContext().newJsonParser().parseResource(organizationJson);
         } catch (Exception e) {
-            logger.log(Level.SEVERE, "AuthUtils::isClientAuthorizedForOrganization:Unable to parse client organization", e);
+            logger.log(Level.SEVERE, "AuthUtils::organizationHasIdentifier:Unable to parse client organization", e);
             return false;
         }
 
@@ -160,7 +186,7 @@ public class AuthUtils {
         String accessToken = getAccessToken(request);
         if (accessToken == null) return "Unknown Client: No Access Token";
 
-        if (accessToken.equals(ADMIN_TOKEN)) return "Admin";
+        if (accessToken.equals(ADMIN_TOKEN)) return ADMIN_CLIENT_ID;
 
         String clientId = App.getDB().readString(Table.CLIENT, Collections.singletonMap("token", accessToken), "id");
         return clientId == null ? "Unknown Client: Invalid Access Token" : clientId;

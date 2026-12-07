@@ -10,6 +10,7 @@ import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.parser.IParser;
 import okhttp3.MediaType;
 import org.hl7.davinci.priorauth.Database.Table;
+import org.hl7.davinci.priorauth.authorization.AuthUtils;
 import org.hl7.davinci.priorauth.FhirUtils.Disposition;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.*;
@@ -96,6 +97,16 @@ public class UpdateClaimTask extends TimerTask {
                 Subscription subscription = (Subscription) resource;
                 String subscriptionId = FhirUtils.getIdFromResource(subscription);
                 SubscriptionChannelType subscriptionType = subscription.getChannel().getType();
+
+                String subscriberClientId = App.getDB().readString(Table.SUBSCRIPTION,
+                        Collections.singletonMap("id", subscriptionId), "clientId");
+                if (!AuthUtils.isRegisteredClientAuthorizedForOrganization(subscriberClientId, orgId)) {
+                    logger.warning("SubscriptionHandler::Skipping subscription " + subscriptionId
+                            + ": its client is not registered for organization " + orgId);
+                    App.getDB().update(Table.SUBSCRIPTION, Collections.singletonMap("id", subscriptionId),
+                            Collections.singletonMap("status", SubscriptionStatus.OFF.getDisplay().toLowerCase()));
+                    return;
+                }
 
                 //Build Subscriptions R5 Backport Notification Bundle:
                 //http://hl7.org/fhir/uv/subscriptions-backport/components.html#subscription-notifications
