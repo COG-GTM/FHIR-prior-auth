@@ -230,16 +230,16 @@ Note: On Windows this should be run within the interactive shell of the windows 
 Note: to set the operator token required to register clients with `organization_identifier` (needed for Subscriptions), load it from the environment with a parameter set instead of `--param`, so it does not appear in process arguments:
 
 ```bash
-    cat > pas-admin.yaml <<'YAML'
-    schemaVersion: 1.0.1
-    name: pas-admin
-    parameters:
-      - name: organization_admin_token
-        source:
-          env: ORGANIZATION_ADMIN_TOKEN
-    YAML
-    porter parameters apply pas-admin.yaml
-    # then add --parameter-set pas-admin to the porter install command below
+cat > pas-admin.yaml <<'YAML'
+schemaVersion: 1.0.1
+name: pas-admin
+parameters:
+  - name: organization_admin_token
+    source:
+      env: ORGANIZATION_ADMIN_TOKEN
+YAML
+porter parameters apply pas-admin.yaml
+# then add --parameter-set pas-admin to the porter install command below
 ```
 
 ```bash
