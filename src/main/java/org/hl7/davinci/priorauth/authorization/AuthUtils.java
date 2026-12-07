@@ -121,26 +121,6 @@ public class AuthUtils {
     }
 
     /**
-     * Determine whether the client that owns the request's access token may act
-     * for the organization with the given identifier. The identifier must be one
-     * of the organization identifiers bound to the client at registration.
-     *
-     * @param request              HttpServletRequest with a validated access token
-     * @param organizationIdentifier identifier in the form system|value
-     * @return true if the client is registered for the organization
-     */
-    public static boolean isClientAuthorizedForOrganization(HttpServletRequest request, String organizationIdentifier) {
-        if (isBypassAuth()) return true;
-
-        String accessToken = getAccessToken(request);
-        if (accessToken == null) return false;
-        if (accessToken.equals(ADMIN_TOKEN)) return true;
-
-        String organizationJson = App.getDB().readString(Table.CLIENT, Collections.singletonMap("token", accessToken), "organization");
-        return organizationHasIdentifier(organizationJson, organizationIdentifier);
-    }
-
-    /**
      * Determine whether the client that created a subscription may still receive
      * notifications for the organization with the given identifier.
      *

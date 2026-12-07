@@ -237,9 +237,9 @@ public class SubscriptionEndpoint {
             return null;
         }
 
-        if (!AuthUtils.isClientAuthorizedForOrganization(request, orgId)) {
-            logger.warning("SubscriptionEndpoint::Client " + AuthUtils.getClientId(request)
-                    + " is not registered for organization " + orgId);
+        String clientId = AuthUtils.getClientId(request);
+        if (!AuthUtils.isRegisteredClientAuthorizedForOrganization(clientId, orgId)) {
+            logger.warning("SubscriptionEndpoint::Client " + clientId + " is not registered for organization " + orgId);
             throw new SubscriptionForbiddenException(ORGANIZATION_NOT_AUTHORIZED);
         }
 
@@ -291,7 +291,7 @@ public class SubscriptionEndpoint {
         Map<String, Object> dataMap = new HashMap<>();
         dataMap.put("id", id);
         dataMap.put("orgId", orgId);
-        dataMap.put("clientId", AuthUtils.getClientId(request));
+        dataMap.put("clientId", clientId);
         dataMap.put("status", status);
         dataMap.put("resource", subscription);
         dataMap.put(endVarName, end);
