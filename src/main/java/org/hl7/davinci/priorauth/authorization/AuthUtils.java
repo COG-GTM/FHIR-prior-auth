@@ -1,5 +1,7 @@
 package org.hl7.davinci.priorauth.authorization;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -17,6 +19,7 @@ import org.hl7.davinci.priorauth.App;
 import org.hl7.davinci.priorauth.PALogger;
 import org.hl7.davinci.priorauth.Database.Table;
 import org.hl7.fhir.r4.model.ContactPoint;
+import org.hl7.fhir.r4.model.Identifier;
 import org.hl7.fhir.r4.model.Organization;
 
 public class AuthUtils {
@@ -25,6 +28,8 @@ public class AuthUtils {
 
     public static final int TOKEN_LIFE_MIN = 5;
     private static final String ADMIN_TOKEN = "Y3YWq2l08kvFqy50fQJY";
+    private static final String ADMIN_CLIENT_ID = "Admin";
+    public static final String ORGANIZATION_ADMIN_TOKEN = "ORGANIZATION_ADMIN_TOKEN";
     private static final String BYPASS_AUTH = "BYPASS_AUTH";
 
     /**
@@ -116,6 +121,82 @@ public class AuthUtils {
     }
 
     /**
+     * Determine whether the client that created a subscription may still receive
+     * notifications for the organization with the given identifier.
+     *
+     * @param clientId               id recorded on the subscription (from getClientId)
+     * @param organizationIdentifier identifier in the form system|value
+     * @return true if the client is registered for the organization
+     */
+    public static boolean isRegisteredClientAuthorizedForOrganization(String clientId, String organizationIdentifier) {
+        if (isBypassAuth()) return true;
+        if (clientId == null) return false;
+        if (clientId.equals(ADMIN_CLIENT_ID)) return true;
+
+        String organizationJson = App.getDB().readString(Table.CLIENT, Collections.singletonMap("id", clientId), "organization");
+        return organizationHasIdentifier(organizationJson, organizationIdentifier);
+    }
+
+    /**
+     * Determine whether the request is authenticated as the operator allowed to
+     * bind organization identifiers to clients. The operator token is read from
+     * the ORGANIZATION_ADMIN_TOKEN environment variable (or system property);
+     * when it is unset no request is an organization admin.
+     *
+     * @param request HttpServletRequest
+     * @return true if the bearer token matches the configured operator token
+     */
+    public static boolean isOrganizationAdmin(HttpServletRequest request) {
+        String expected = System.getenv(ORGANIZATION_ADMIN_TOKEN);
+        if (expected == null || expected.isEmpty()) expected = System.getProperty(ORGANIZATION_ADMIN_TOKEN);
+        if (expected == null || expected.isEmpty()) return false;
+
+        String accessToken = getAccessToken(request);
+        if (accessToken == null) return false;
+        return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
+                accessToken.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static boolean isBypassAuth() {
+        String bypassAuthEnv = System.getenv(BYPASS_AUTH);
+        return bypassAuthEnv != null && bypassAuthEnv.equalsIgnoreCase("true");
+    }
+
+    /**
+     * @param clientId the id of the client
+     * @return true if the client's registered organization has any identifier
+     */
+    public static boolean isOrganizationBound(String clientId) {
+        if (clientId == null) return false;
+        String organizationJson = App.getDB().readString(Table.CLIENT, Collections.singletonMap("id", clientId), "organization");
+        if (organizationJson == null) return false;
+        try {
+            return !((Organization) App.getFhirContext().newJsonParser().parseResource(organizationJson))
+                    .getIdentifier().isEmpty();
+        } catch (Exception e) {
+            logger.log(Level.SEVERE, "AuthUtils::isOrganizationBound:Unable to parse client organization", e);
+            return true;
+        }
+    }
+
+    private static boolean organizationHasIdentifier(String organizationJson, String organizationIdentifier) {
+        if (organizationJson == null || organizationIdentifier == null || organizationIdentifier.isEmpty()) return false;
+
+        Organization organization;
+        try {
+            organization = (Organization) App.getFhirContext().newJsonParser().parseResource(organizationJson);
+        } catch (Exception e) {
+            logger.log(Level.SEVERE, "AuthUtils::organizationHasIdentifier:Unable to parse client organization", e);
+            return false;
+        }
+
+        for (Identifier identifier : organization.getIdentifier()) {
+            if (organizationIdentifier.equals(identifier.getSystem() + "|" + identifier.getValue())) return true;
+        }
+        return false;
+    }
+
+    /**
      * Helper method to get client id via the access token from the request
      * 
      * @param request HttpServletRequest
@@ -125,7 +206,7 @@ public class AuthUtils {
         String accessToken = getAccessToken(request);
         if (accessToken == null) return "Unknown Client: No Access Token";
 
-        if (accessToken.equals(ADMIN_TOKEN)) return "Admin";
+        if (accessToken.equals(ADMIN_TOKEN)) return ADMIN_CLIENT_ID;
 
         String clientId = App.getDB().readString(Table.CLIENT, Collections.singletonMap("token", accessToken), "id");
         return clientId == null ? "Unknown Client: Invalid Access Token" : clientId;

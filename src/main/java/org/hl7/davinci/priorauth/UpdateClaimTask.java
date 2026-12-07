@@ -10,6 +10,7 @@ import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.parser.IParser;
 import okhttp3.MediaType;
 import org.hl7.davinci.priorauth.Database.Table;
+import org.hl7.davinci.priorauth.authorization.AuthUtils;
 import org.hl7.davinci.priorauth.FhirUtils.Disposition;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.*;
@@ -97,6 +98,16 @@ public class UpdateClaimTask extends TimerTask {
                 String subscriptionId = FhirUtils.getIdFromResource(subscription);
                 SubscriptionChannelType subscriptionType = subscription.getChannel().getType();
 
+                String subscriberClientId = App.getDB().readString(Table.SUBSCRIPTION,
+                        Collections.singletonMap("id", subscriptionId), "clientId");
+                if (!AuthUtils.isRegisteredClientAuthorizedForOrganization(subscriberClientId, orgId)) {
+                    logger.warning("SubscriptionHandler::Skipping subscription " + subscriptionId
+                            + ": its client is not registered for organization " + orgId);
+                    App.getDB().update(Table.SUBSCRIPTION, Collections.singletonMap("id", subscriptionId),
+                            Collections.singletonMap("status", SubscriptionStatus.OFF.getDisplay().toLowerCase()));
+                    return;
+                }
+
                 //Build Subscriptions R5 Backport Notification Bundle:
                 //http://hl7.org/fhir/uv/subscriptions-backport/components.html#subscription-notifications
                 Bundle bundle = new Bundle();
@@ -129,20 +140,25 @@ public class UpdateClaimTask extends TimerTask {
                     String endpoint = subscription.getChannel().getEndpoint();
                     logger.info("SubscriptionHandler::Sending rest-hook notification to " + endpoint);
                     try {
+                        OutboundUrlValidator.validate(endpoint);
 
                         IParser parser = FhirContext.forR4().newJsonParser();
                         RequestBody body = RequestBody.create(parser.encodeResourceToString(bundle), MediaType.parse("application/json; charset=utf-8"));
 
-                        OkHttpClient client = new OkHttpClient();
-                        okhttp3.Response response = client
+                        OkHttpClient client = OutboundUrlValidator.newClient();
+                        SubscriptionStatus deliveryStatus;
+                        try (okhttp3.Response response = client
                                 .newCall(new Request.Builder().url(endpoint).post(body).build())
-                                .execute();
-                        logger.fine("SubscriptionHandler::Response " + response.code());
+                                .execute()) {
+                            logger.fine("SubscriptionHandler::Response " + response.code());
+                            deliveryStatus = response.isSuccessful() ? SubscriptionStatus.ACTIVE
+                                    : SubscriptionStatus.ERROR;
+                        }
                         App.getDB().update(Table.SUBSCRIPTION, Collections.singletonMap("id", subscriptionId),
                                 Collections.singletonMap("status",
-                                        SubscriptionStatus.ACTIVE.getDisplay().toLowerCase()));
-                    } catch (IOException e) {
-                        logger.log(Level.SEVERE, "SubscriptionHandler::IOException in request", e);
+                                        deliveryStatus.getDisplay().toLowerCase()));
+                    } catch (IOException | IllegalArgumentException e) {
+                        logger.log(Level.SEVERE, "SubscriptionHandler::Unable to send rest-hook notification", e);
                         App.getDB().update(Table.SUBSCRIPTION, Collections.singletonMap("id", subscriptionId),
                                 Collections.singletonMap("status",
                                         SubscriptionStatus.ERROR.getDisplay().toLowerCase()));

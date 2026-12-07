@@ -23,9 +23,11 @@ import org.springframework.web.bind.annotation.RestController;
 import org.hl7.davinci.priorauth.App;
 import org.hl7.davinci.priorauth.Audit;
 import org.hl7.davinci.priorauth.FhirUtils;
+import org.hl7.davinci.priorauth.OutboundUrlValidator;
 import org.hl7.davinci.priorauth.PALogger;
 import org.hl7.davinci.priorauth.Audit.AuditEventOutcome;
 import org.hl7.davinci.priorauth.Audit.AuditEventType;
+import org.hl7.davinci.priorauth.authorization.AuthUtils;
 import org.hl7.davinci.priorauth.Database.Table;
 import org.hl7.davinci.priorauth.endpoint.Endpoint.RequestType;
 import org.hl7.fhir.instance.model.api.IBaseResource;
@@ -56,6 +58,9 @@ public class SubscriptionEndpoint {
     static final String SUBSCRIPTION_ADDED_SUCCESS = "Subscription successful";
     static final String PROCESS_FAILED = "Unable to process the request properly. Check the log for more details.";
     static final String INVALID_CHANNEL_TYPE = "Invalid channel type. Must be rest-hook or websocket";
+    static final String INVALID_ACCESS_TOKEN = "Invalid access token. Make sure to use Authorization: Bearer (token)";
+    static final String ORGANIZATION_NOT_AUTHORIZED = "Client is not registered for the organization in the subscription criteria";
+    static final String INVALID_ENDPOINT = "Invalid rest-hook endpoint: ";
     static final String PAS_SUBSCRIPTION_TOPIC = "http://hl7.org/fhir/us/davinci-pas/SubscriptionTopic/PASSubscriptionTopic";
     static final String SUBSCRIPTION_CRITERIA_EXTENSION_URL = "http://hl7.org/fhir/uv/subscriptions-backport/StructureDefinition/backport-filter-criteria";
     static final String SUBSCRIPTION_PAYLOAD_EXTENSION_URL = "http://hl7.org/fhir/uv/subscriptions-backport/StructureDefinition/backport-payload-content";
@@ -107,6 +112,16 @@ public class SubscriptionEndpoint {
     private ResponseEntity<String> addSubscription(String body, HttpServletRequest request, RequestType requestType) {
         logger.info("POST /Subscription fhir+" + requestType.name());
 
+        if (!AuthUtils.validateAccessToken(request)) {
+            OperationOutcome error = FhirUtils.buildOutcome(IssueSeverity.ERROR, IssueType.SECURITY, INVALID_ACCESS_TOKEN);
+            Audit.createAuditEvent(AuditEventType.REST, AuditEventAction.C, AuditEventOutcome.MINOR_FAILURE, null, request,
+                    "Subscription rejected: invalid access token");
+            MediaType contentType = requestType == RequestType.JSON ? MediaType.APPLICATION_JSON
+                    : MediaType.APPLICATION_XML;
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).contentType(contentType)
+                    .body(FhirUtils.getFormattedData(error, requestType));
+        }
+
         HttpStatus status = HttpStatus.CREATED;
         String formattedData = null;
         String description = "Subscribe to pended Claim";
@@ -128,7 +143,7 @@ public class SubscriptionEndpoint {
                 // Check valid subscription type
                 if (subscriptionType == SubscriptionChannelType.RESTHOOK
                         || subscriptionType == SubscriptionChannelType.WEBSOCKET) {
-                    Subscription processedSubscription = processSubscription(subscription);
+                    Subscription processedSubscription = processSubscription(subscription, request);
                     if (processedSubscription != null)
                         formattedData = FhirUtils.getFormattedData(processedSubscription, requestType);
                     else {
@@ -154,6 +169,11 @@ public class SubscriptionEndpoint {
                 formattedData = FhirUtils.getFormattedData(error, requestType);
                 auditOutcome = AuditEventOutcome.MINOR_FAILURE;
             }
+        } catch (SubscriptionForbiddenException e) {
+            status = HttpStatus.FORBIDDEN;
+            OperationOutcome error = FhirUtils.buildOutcome(IssueSeverity.ERROR, IssueType.FORBIDDEN, e.getMessage());
+            formattedData = FhirUtils.getFormattedData(error, requestType);
+            auditOutcome = AuditEventOutcome.MINOR_FAILURE;
         } catch (Exception e) {
             // The subscription failed so spectacularly that we need to
             // catch an exception and send back an error message...
@@ -169,7 +189,7 @@ public class SubscriptionEndpoint {
 
     }
 
-    private Subscription processSubscription(Subscription subscription) {
+    private Subscription processSubscription(Subscription subscription, HttpServletRequest request) {
         // Get the criteria details parsed
         String claimResponseId = "";
         // String patient = "";
@@ -217,6 +237,20 @@ public class SubscriptionEndpoint {
             return null;
         }
 
+        String clientId = AuthUtils.getClientId(request);
+        if (!AuthUtils.isRegisteredClientAuthorizedForOrganization(clientId, orgId)) {
+            logger.warning("SubscriptionEndpoint::Client " + clientId + " is not registered for organization " + orgId);
+            throw new SubscriptionForbiddenException(ORGANIZATION_NOT_AUTHORIZED);
+        }
+
+        if (subscription.getChannel().getType() == SubscriptionChannelType.RESTHOOK) {
+            try {
+                OutboundUrlValidator.validate(subscription.getChannel().getEndpoint());
+            } catch (IllegalArgumentException e) {
+                throw new RuntimeException(INVALID_ENDPOINT + e.getMessage());
+            }
+        }
+
         Extension payloadExtension = subscription.getChannel().getPayloadElement().getExtensionByUrl(SUBSCRIPTION_PAYLOAD_EXTENSION_URL);
         if (payloadExtension == null) {
             throw new RuntimeException("Subscription.channel.payload extension with expected URL " + SUBSCRIPTION_PAYLOAD_EXTENSION_URL + " is missing");
@@ -257,6 +291,7 @@ public class SubscriptionEndpoint {
         Map<String, Object> dataMap = new HashMap<>();
         dataMap.put("id", id);
         dataMap.put("orgId", orgId);
+        dataMap.put("clientId", clientId);
         dataMap.put("status", status);
         dataMap.put("resource", subscription);
         dataMap.put(endVarName, end);
@@ -264,5 +299,13 @@ public class SubscriptionEndpoint {
             return subscription;
         else
             return null;
+    }
+
+    private static class SubscriptionForbiddenException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        SubscriptionForbiddenException(String message) {
+            super(message);
+        }
     }
 }

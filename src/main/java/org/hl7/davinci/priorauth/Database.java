@@ -194,7 +194,7 @@ public class Database {
    * @return Bundle - the search result Bundle.
    */
   public Bundle search(Table table, Map<String, Object> constraintMap) {
-    logger.info("Database::search(" + table.value() + ", " + constraintMap.toString() + ")");
+    logger.info("Database::search(" + table.value() + ", " + redact(constraintMap) + ")");
     AuditEventOutcome auditOutcome = AuditEventOutcome.SUCCESS;
     Bundle results = new Bundle();
     results.setType(BundleType.SEARCHSET);
@@ -239,7 +239,7 @@ public class Database {
    * @return IBaseResource - if the resource exists, otherwise null.
    */
   public IBaseResource read(Table table, Map<String, Object> constraintParams) {
-    logger.info("Database::read(" + table.value() + ", " + constraintParams.toString() + ")");
+    logger.info("Database::read(" + table.value() + ", " + redact(constraintParams) + ")");
     AuditEventOutcome auditOutcome = AuditEventOutcome.SUCCESS;
     IBaseResource result = null;
     if (table != null && constraintParams != null) {
@@ -278,7 +278,7 @@ public class Database {
    *         Empty list if none
    */
   public List<IBaseResource> readAll(Table table, Map<String, Object> constraintParams) {
-    logger.info("Database::readAll(" + table.value() + ", " + constraintParams.toString() + ")");
+    logger.info("Database::readAll(" + table.value() + ", " + redact(constraintParams) + ")");
     AuditEventOutcome auditOutcome = AuditEventOutcome.SUCCESS;
     List<IBaseResource> results = new ArrayList<IBaseResource>();
     if (table != null && constraintParams != null) {
@@ -340,7 +340,7 @@ public class Database {
    * @return the specified column of the database
    */
   public String readString(Table table, Map<String, Object> constraintParams, String column) {
-    logger.info("Database::read(" + table.value() + ", " + constraintParams.toString() + ", " + column + ")");
+    logger.info("Database::read(" + table.value() + ", " + redact(constraintParams) + ", " + column + ")");
     if (table != null && constraintParams != null && column != null) {
       try (Connection connection = getConnection()) {
         // TODO: fix this so it does not insert a string (column) into the SQL
@@ -417,8 +417,8 @@ public class Database {
    * @return boolean - whether or not the update was successful
    */
   public boolean update(Table table, Map<String, Object> constraintParams, Map<String, Object> data) {
-    logger.info("Database::update(" + table.value() + ", WHERE " + constraintParams.toString() + ", SET"
-        + data.toString() + ")");
+    logger.info("Database::update(" + table.value() + ", WHERE " + redact(constraintParams) + ", SET"
+        + redact(data) + ")");
     AuditEventOutcome auditOutcome = AuditEventOutcome.SUCCESS;
     boolean result = false;
     String sql = "UPDATE " + table.value() + " SET " + generateClause(data, SET_CONCAT)
@@ -627,6 +627,14 @@ public class Database {
     return reducedArr.get();
   }
 
+  private static String redact(Map<String, Object> constraints) {
+    if (constraints == null || !constraints.containsKey("token"))
+      return String.valueOf(constraints);
+    Map<String, Object> redacted = new HashMap<>(constraints);
+    redacted.put("token", "[REDACTED]");
+    return redacted.toString();
+  }
+
   private String printMap(Map<String, Object> data) {
     StringBuilder string = new StringBuilder("{ ");
 
@@ -635,6 +643,8 @@ public class Database {
         string.append("resource, ");
       } else if (entry.getKey().equals("organization")) {
         string.append("organization, ");
+      } else if (entry.getKey().equals("token")) {
+        string.append("[REDACTED], ");
       } else {
         string.append(entry.getValue() != null ? entry.getValue().toString() : "null, ");
       }

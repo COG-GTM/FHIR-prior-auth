@@ -134,6 +134,8 @@ The recommended way of authorization is server to server OAuth. The implementati
 
 See [wiki](https://github.com/HL7-DaVinci/prior-auth/wiki/Connectathon-README#authorization).
 
+Clients that create Subscriptions must register the organization identifiers they act for with `organization_identifier`, as a `system|value` string or an array of them (for example `"organization_identifier": "http://hl7.org/fhir/sid/us-npi|1234567890"`). These are stored as `Organization.identifier` on the client. Because the server cannot verify who owns an identifier, a registration that includes `organization_identifier` must be sent by the operator with `Authorization: Bearer {ORGANIZATION_ADMIN_TOKEN}`, where `ORGANIZATION_ADMIN_TOKEN` is an environment variable set on the server; without it (or when the variable is unset) the request is rejected with `403`. Registration always creates a new client, so a client registered before organization identifiers were required must be registered again by the operator, and the new `client_id` used to request tokens. Subscriptions created before this change have no recorded owner and no longer receive rest-hook or websocket notifications (binding a websocket to one still replies `bound`); recreate them with `POST /Subscription` using a token for the re-registered client.
+
 #### Token request `/auth/token`
 
 A registered client must obtain an access token before making any requests to the server. This is used to validate where the request is coming from and is used in the AuditEvent for creating an audit trail of all requests.
@@ -246,7 +248,7 @@ An example body for a Rest-Hook subscription for an organization with the identi
   },
   "channel": {
     "type": "rest-hook",
-    "endpoint": "http://localhost:8081/fhir/Bundle",
+    "endpoint": "https://client.example.org/fhir/Bundle",
     "payload": "application/fhir+json",
     "_payload": {
       "extension": [
@@ -259,6 +261,8 @@ An example body for a Rest-Hook subscription for an organization with the identi
   }
 }
 ```
+
+`POST /Subscription` requires an `Authorization: Bearer {access_token}` header (`401` otherwise). The `org-identifier` in the criteria must be one of the calling client's registered `organization_identifier` values (`403` otherwise). A rest-hook `channel.endpoint` must be an `https` URL whose host resolves only to public addresses; loopback, private, link-local and other internal addresses are rejected with `400`, and notifications do not follow redirects.
 
 For more information on rest-hook subscriptions jump to Using Rest-Hook Subscriptions.
 
@@ -330,7 +334,7 @@ When using WebSocket subscriptions the id provided in the response is the id use
 
 ## Using Rest-Hook Subscriptions
 
-Rest-Hook subscriptions require the client to operate an external server which can operate REST endpoints. The client server for this RI is provided in the [Prior Auth Client Github](https://github.com/HL7-DaVinci/prior-auth-client). By default this client will start the server at `http://localhost:9090/fhir` and will receive notifications on the `/SubscriptionNotification?identifier={id}&patient.identifier={patient}&status=active` endpoint. More details can be found on the Prior Auth Client Github.
+Rest-Hook subscriptions require the client to operate an external server which can operate REST endpoints. The client server for this RI is provided in the [Prior Auth Client Github](https://github.com/HL7-DaVinci/prior-auth-client). Rest-hook endpoints must be public `https` URLs, so a client server running on `http://localhost:9090/fhir` cannot receive rest-hook notifications; expose it through a public https URL or use a websocket subscription for local testing. By default this client will start the server at `http://localhost:9090/fhir` and will receive notifications on the `/SubscriptionNotification?identifier={id}&patient.identifier={patient}&status=active` endpoint. More details can be found on the Prior Auth Client Github.
 
 The flow for Rest-Hook subscriptions is as follows:
 

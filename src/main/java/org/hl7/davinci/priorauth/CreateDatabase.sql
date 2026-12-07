@@ -45,12 +45,15 @@ BEGIN TRANSACTION;
         "id" varchar PRIMARY KEY,
         "patient" varchar DEFAULT NULL,
         "orgId" varchar,
+        "clientId" varchar DEFAULT NULL,
         "status" varchar,
         "end" varchar,
         "websocketId" varchar DEFAULT NULL,
         "timestamp" datetime DEFAULT CURRENT_TIMESTAMP,
         "resource" clob
     );
+
+    ALTER TABLE Subscription ADD COLUMN IF NOT EXISTS "clientId" varchar DEFAULT NULL;
 
     CREATE TABLE IF NOT EXISTS Rules (
         "system" varchar,

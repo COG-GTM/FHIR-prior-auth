@@ -35,6 +35,7 @@ import org.hl7.davinci.priorauth.Audit.AuditEventOutcome;
 import org.hl7.davinci.priorauth.Audit.AuditEventType;
 import org.hl7.davinci.priorauth.Database.Table;
 import org.hl7.fhir.r4.model.ContactPoint;
+import org.hl7.fhir.r4.model.Identifier;
 import org.hl7.fhir.r4.model.Organization;
 import org.hl7.fhir.r4.model.AuditEvent.AuditEventAction;
 import org.json.simple.JSONArray;
@@ -81,8 +82,17 @@ public class AuthEndpoint {
             String jwksUrl = (String) jsonObject.get("jwks_url");
             String name = (String) jsonObject.get("organization_name");
             String contact = (String) jsonObject.get("organization_contact");
+            List<Identifier> identifiers = parseOrganizationIdentifiers(jsonObject.get("organization_identifier"));
 
-            if ((jwks != null || jwksUrl != null) && name != null && contact != null) {
+            if ((jwks != null || jwksUrl != null) && name != null && contact != null && identifiers != null
+                    && !identifiers.isEmpty() && !AuthUtils.isOrganizationAdmin(request)) {
+                status = HttpStatus.FORBIDDEN;
+                formattedData = "{ error: \"organization_identifier can only be set by an operator using the organization admin token\" }";
+            } else if (identifiers != null && !identifiers.isEmpty() && jwks == null && jwksUrl != null
+                    && !jwksUrl.toLowerCase().startsWith("https://")) {
+                status = HttpStatus.BAD_REQUEST;
+                formattedData = "{ error: \"Clients with organization_identifier must provide jwks or an https jwks_url\" }";
+            } else if ((jwks != null || jwksUrl != null) && name != null && contact != null && identifiers != null) {
                 status = HttpStatus.OK;
 
                 Organization organization = new Organization();
@@ -91,6 +101,7 @@ public class AuthEndpoint {
                 ContactPoint telecom = new ContactPoint();
                 telecom.setValue(contact);
                 organization.setTelecom(Collections.singletonList(telecom));
+                organization.setIdentifier(identifiers);
 
                 // Add the new client to the database
                 HashMap<String, Object> dataMap = new HashMap<>();
@@ -101,7 +112,7 @@ public class AuthEndpoint {
                 App.getDB().write(Table.CLIENT, dataMap);
             } else {
                 status = HttpStatus.BAD_REQUEST;
-                formattedData = "{ error: \"Body malformed. Must include jwks or jwks_url, organization_name, and organization_contact\" }";
+                formattedData = "{ error: \"Body malformed. Must include jwks or jwks_url, organization_name, and organization_contact. organization_identifier, if given, must be a system|value string or an array of them\" }";
             }
         } catch (ParseException e) {
             logger.log(Level.SEVERE, "AuthEndpoint::registerClient:Unable to parse body\n" + body, e);
@@ -109,6 +120,29 @@ public class AuthEndpoint {
 
         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON)
                 .body(formattedData);
+    }
+
+    /**
+     * Parse the optional organization_identifier registration field.
+     *
+     * @param value null, a "system|value" string or a JSON array of them
+     * @return the identifiers (empty if none were given), or null if malformed
+     */
+    private static List<Identifier> parseOrganizationIdentifiers(Object value) {
+        List<Identifier> identifiers = new ArrayList<>();
+        if (value == null) return identifiers;
+
+        List<Object> values = new ArrayList<>();
+        if (value instanceof JSONArray) values.addAll((JSONArray) value);
+        else values.add(value);
+
+        for (Object item : values) {
+            if (!(item instanceof String)) return null;
+            String[] parts = ((String) item).split("\\|", -1);
+            if (parts.length != 2 || parts[0].isEmpty() || parts[1].isEmpty()) return null;
+            identifiers.add(new Identifier().setSystem(parts[0]).setValue(parts[1]));
+        }
+        return identifiers;
     }
 
     @PostMapping(value = "/token")
@@ -281,10 +315,15 @@ public class AuthEndpoint {
             String jwksUrl = App.getDB().readString(Table.CLIENT, Collections.singletonMap("id", clientId),
                     "jwks_url");
             if (jwksUrl == null) throw new InvalidAttributeValueException();
-            OkHttpClient client = new OkHttpClient();
-            okhttp3.Response response = client.newCall(new Request.Builder().get().url(jwksUrl).build()).execute();
-            if (response.isSuccessful()) jwks = response.body().string();
-            else throw new InvalidAttributeValueException();
+            // Organization-bound clients register an https jwks_url; keep every redirect hop on https
+            OkHttpClient client = AuthUtils.isOrganizationBound(clientId)
+                    ? new OkHttpClient.Builder().followSslRedirects(false).build()
+                    : new OkHttpClient();
+            try (okhttp3.Response response = client.newCall(new Request.Builder().get().url(jwksUrl).build())
+                    .execute()) {
+                if (response.isSuccessful()) jwks = response.body().string();
+                else throw new InvalidAttributeValueException();
+            }
         }
 
         // Convert to JSONObject
