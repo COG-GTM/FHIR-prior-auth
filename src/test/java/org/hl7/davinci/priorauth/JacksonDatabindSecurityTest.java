@@ -1,6 +1,7 @@
 package org.hl7.davinci.priorauth;
 
 import java.net.InetSocketAddress;
+import java.util.Map;
 
 import com.fasterxml.jackson.core.Version;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -11,14 +12,17 @@ import org.junit.Test;
 
 public class JacksonDatabindSecurityTest {
 
-    private static final Version MIN_PATCHED_VERSION = new Version(2, 18, 12, null,
-            "com.fasterxml.jackson.core", "jackson-databind");
+    // Lowest patch per release line that fixes all listed JFrog Xray issues (2.19.x and 2.20.x have no fix).
+    private static final Map<Integer, Integer> MIN_PATCH_BY_2X_MINOR = Map.of(18, 12, 21, 8, 22, 4);
 
     @Test
     public void runtimeJacksonDatabindIsPatched() {
         Version runtime = PackageVersion.VERSION;
-        Assert.assertTrue("jackson-databind " + runtime + " is older than " + MIN_PATCHED_VERSION,
-                runtime.compareTo(MIN_PATCHED_VERSION) >= 0);
+        int minor = runtime.getMinorVersion();
+        boolean patched = runtime.getMajorVersion() == 2
+                && (minor > 22 || (MIN_PATCH_BY_2X_MINOR.containsKey(minor)
+                        && runtime.getPatchLevel() >= MIN_PATCH_BY_2X_MINOR.get(minor)));
+        Assert.assertTrue("jackson-databind " + runtime + " is not a patched release", patched);
     }
 
     @Test
