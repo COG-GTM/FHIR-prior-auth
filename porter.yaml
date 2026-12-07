@@ -17,6 +17,11 @@ mixins:
 parameters:
 - name: vsac_api_key
   type: string
+- name: organization_admin_token
+  type: string
+  env: ORGANIZATION_ADMIN_TOKEN
+  sensitive: true
+  default: ""
 
 build:
   - docker:
