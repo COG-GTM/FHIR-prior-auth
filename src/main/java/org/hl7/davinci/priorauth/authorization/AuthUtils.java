@@ -17,6 +17,7 @@ import org.hl7.davinci.priorauth.App;
 import org.hl7.davinci.priorauth.PALogger;
 import org.hl7.davinci.priorauth.Database.Table;
 import org.hl7.fhir.r4.model.ContactPoint;
+import org.hl7.fhir.r4.model.Identifier;
 import org.hl7.fhir.r4.model.Organization;
 
 public class AuthUtils {
@@ -113,6 +114,40 @@ public class AuthUtils {
         }
 
         return true;
+    }
+
+    /**
+     * Determine whether the client that owns the request's access token may act
+     * for the organization with the given identifier. The identifier must be one
+     * of the organization identifiers bound to the client at registration.
+     *
+     * @param request              HttpServletRequest with a validated access token
+     * @param organizationIdentifier identifier in the form system|value
+     * @return true if the client is registered for the organization
+     */
+    public static boolean isClientAuthorizedForOrganization(HttpServletRequest request, String organizationIdentifier) {
+        String bypassAuthEnv = System.getenv(BYPASS_AUTH);
+        if (bypassAuthEnv != null && bypassAuthEnv.equalsIgnoreCase("true")) return true;
+
+        String accessToken = getAccessToken(request);
+        if (accessToken == null || organizationIdentifier == null || organizationIdentifier.isEmpty()) return false;
+        if (accessToken.equals(ADMIN_TOKEN)) return true;
+
+        String organizationJson = App.getDB().readString(Table.CLIENT, Collections.singletonMap("token", accessToken), "organization");
+        if (organizationJson == null) return false;
+
+        Organization organization;
+        try {
+            organization = (Organization) App.getFhirContext().newJsonParser().parseResource(organizationJson);
+        } catch (Exception e) {
+            logger.log(Level.SEVERE, "AuthUtils::isClientAuthorizedForOrganization:Unable to parse client organization", e);
+            return false;
+        }
+
+        for (Identifier identifier : organization.getIdentifier()) {
+            if (organizationIdentifier.equals(identifier.getSystem() + "|" + identifier.getValue())) return true;
+        }
+        return false;
     }
 
     /**

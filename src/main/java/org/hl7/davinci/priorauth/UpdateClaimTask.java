@@ -129,11 +129,12 @@ public class UpdateClaimTask extends TimerTask {
                     String endpoint = subscription.getChannel().getEndpoint();
                     logger.info("SubscriptionHandler::Sending rest-hook notification to " + endpoint);
                     try {
+                        OutboundUrlValidator.validate(endpoint);
 
                         IParser parser = FhirContext.forR4().newJsonParser();
                         RequestBody body = RequestBody.create(parser.encodeResourceToString(bundle), MediaType.parse("application/json; charset=utf-8"));
 
-                        OkHttpClient client = new OkHttpClient();
+                        OkHttpClient client = OutboundUrlValidator.newClient();
                         okhttp3.Response response = client
                                 .newCall(new Request.Builder().url(endpoint).post(body).build())
                                 .execute();
@@ -141,8 +142,8 @@ public class UpdateClaimTask extends TimerTask {
                         App.getDB().update(Table.SUBSCRIPTION, Collections.singletonMap("id", subscriptionId),
                                 Collections.singletonMap("status",
                                         SubscriptionStatus.ACTIVE.getDisplay().toLowerCase()));
-                    } catch (IOException e) {
-                        logger.log(Level.SEVERE, "SubscriptionHandler::IOException in request", e);
+                    } catch (IOException | IllegalArgumentException e) {
+                        logger.log(Level.SEVERE, "SubscriptionHandler::Unable to send rest-hook notification", e);
                         App.getDB().update(Table.SUBSCRIPTION, Collections.singletonMap("id", subscriptionId),
                                 Collections.singletonMap("status",
                                         SubscriptionStatus.ERROR.getDisplay().toLowerCase()));

@@ -134,6 +134,8 @@ The recommended way of authorization is server to server OAuth. The implementati
 
 See [wiki](https://github.com/HL7-DaVinci/prior-auth/wiki/Connectathon-README#authorization).
 
+Clients that create Subscriptions must register the organization identifiers they act for with `organization_identifier`, as a `system|value` string or an array of them (for example `"organization_identifier": "http://hl7.org/fhir/sid/us-npi|1234567890"`). These are stored as `Organization.identifier` on the client.
+
 #### Token request `/auth/token`
 
 A registered client must obtain an access token before making any requests to the server. This is used to validate where the request is coming from and is used in the AuditEvent for creating an audit trail of all requests.
@@ -246,7 +248,7 @@ An example body for a Rest-Hook subscription for an organization with the identi
   },
   "channel": {
     "type": "rest-hook",
-    "endpoint": "http://localhost:8081/fhir/Bundle",
+    "endpoint": "https://client.example.org/fhir/Bundle",
     "payload": "application/fhir+json",
     "_payload": {
       "extension": [
@@ -259,6 +261,8 @@ An example body for a Rest-Hook subscription for an organization with the identi
   }
 }
 ```
+
+`POST /Subscription` requires an `Authorization: Bearer {access_token}` header (`401` otherwise). The `org-identifier` in the criteria must be one of the calling client's registered `organization_identifier` values (`403` otherwise). A rest-hook `channel.endpoint` must be an `https` URL whose host resolves only to public addresses; loopback, private, link-local and other internal addresses are rejected with `400`, and notifications do not follow redirects.
 
 For more information on rest-hook subscriptions jump to Using Rest-Hook Subscriptions.
 
