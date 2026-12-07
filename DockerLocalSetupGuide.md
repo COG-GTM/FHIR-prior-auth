@@ -188,6 +188,8 @@ Note: How you set environment and path variables may vary depending on your oper
 ### Option 1 - Docker Compose
 #### Start docker compose application 
 
+To let partners create Subscriptions, set `ORGANIZATION_ADMIN_TOKEN` to a secret operator token before starting; registrations that include `organization_identifier` must send it as `Authorization: Bearer {token}` and are rejected while it is unset.
+
 ```bash
     cd prior-auth # Need to execute commands in directory with corresponding docker-compose.yml file located in the PAS repository 
     docker-compose up 
@@ -224,6 +226,8 @@ You can set the flag --allow-docker-host-access in the below commands with the P
 Note: replace ${vsac_api_key} in the below commands with your own vsac api key. If you do not have access to VSAC, please refer to [Prerequisites](#prerequisites) for how to create these credentials and return here after you have confirmed you can access VSAC.
 
 Note: On Windows this should be run within the interactive shell of the windows porter image container 
+
+Note: add `--param organization_admin_token=${organization_admin_token}` to set the operator token required to register clients with `organization_identifier` (needed for Subscriptions).
 
 ```bash
     porter install fullstack_drls_pas --param vsac_api_key=${vsac_api_key} --allow-docker-host-access --reference smalho01234/fullstack_drls_pas:current # Initial Installation needs to be from remote repository

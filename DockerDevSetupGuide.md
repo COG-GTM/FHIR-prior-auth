@@ -209,7 +209,9 @@ The Docker Extension for VsCode has useful functionality to aid in the developme
 
 ### prior-auth configs
 
-***None***
+| Env Variable | Description |
+|---|---|
+| `ORGANIZATION_ADMIN_TOKEN` | Operator bearer token required to register clients with `organization_identifier`. When unset, such registrations (and therefore Subscriptions) are rejected. |
 
 ### fhir-x12 (optional) configs
 
