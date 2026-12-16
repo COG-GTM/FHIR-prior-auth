@@ -1,15 +1,21 @@
 package org.hl7.davinci.priorauth;
 
+import java.io.InputStream;
 import java.util.Collections;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.core.Version;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.cfg.PackageVersion;
 
+import org.hl7.davinci.rules.RequestMapping;
 import org.hl7.davinci.rules.TopicMetadata;
+import org.hl7.fhir.r4.model.Claim.ItemComponent;
+import org.hl7.fhir.r4.model.CodeableConcept;
+import org.hl7.fhir.r4.model.Coding;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -88,5 +94,26 @@ public class JacksonSecurityRegressionTest {
         Assert.assertEquals("hcpcs", metadata.getMappings()[0].getCodeSystem());
         Assert.assertEquals(Collections.singletonList("E0424"),
                 Collections.singletonList(metadata.getMappings()[0].getCodes()[0]));
+    }
+
+    @Test
+    public void testRequestMappingTableDeserialization() throws Exception {
+        try (InputStream in = Thread.currentThread().getContextClassLoader()
+                .getResourceAsStream("requestMappingTable.json")) {
+            Assert.assertNotNull("requestMappingTable.json should be on classpath", in);
+            ObjectMapper mapper = new ObjectMapper();
+            List<RequestMapping> mappings = mapper.readValue(in, new TypeReference<List<RequestMapping>>() {});
+            Assert.assertEquals(2, mappings.size());
+            Assert.assertEquals("73722", mappings.get(0).getProductOrService().getCode());
+            Assert.assertEquals("http://www.ama-assn.org/go/cpt", mappings.get(0).getProductOrService().getSystem());
+        }
+
+        ItemComponent item = new ItemComponent();
+        item.setProductOrService(new CodeableConcept().addCoding(
+                new Coding().setCode("73722").setSystem("http://www.ama-assn.org/go/cpt")));
+        Assert.assertTrue(ClaimResponseFactory.ItemRequiresFollowup(item));
+        RequestMapping matched = ClaimResponseFactory.GetRequestMapping(item);
+        Assert.assertNotNull(matched.getContentModifier());
+        Assert.assertEquals("18748-4", matched.getContentModifier().getCode());
     }
 }
