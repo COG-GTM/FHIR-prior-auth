@@ -19,7 +19,8 @@ plugins {
 
 ext {
     hapiFhirVersion = '8.2.1'
-    jacksonVersion = '2.18.4'
+    jacksonVersion = '2.21.10'
+    jacksonAnnotationsVersion = '2.21'
 }
 
 apply plugin: 'org.springframework.boot'
@@ -59,7 +60,7 @@ dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.9.3'
     implementation 'com.googlecode.json-simple:json-simple:1.1.1'
     implementation "com.fasterxml.jackson.core:jackson-core:${jacksonVersion}"
-    implementation "com.fasterxml.jackson.core:jackson-annotations:${jacksonVersion}"
+    implementation "com.fasterxml.jackson.core:jackson-annotations:${jacksonAnnotationsVersion}"
     implementation "com.fasterxml.jackson.core:jackson-databind:${jacksonVersion}"
     implementation files('lib/RuleUtils.jar')
 
